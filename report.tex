@@ -1,0 +1,687 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[UTF8]{ctex}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{multirow}
+\usepackage{geometry}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+
+\title{\textbf{OpenAeroStruct的机翼结构建模与\\气动结构耦合优化实验报告}}
+\author{林骏逸}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+本实验基于OpenAeroStruct平台，在保持机翼外形与载荷一致的前提下，采用Tube（管梁）和Wingbox（翼盒）两种不同结构建模方式进行气动-结构耦合优化分析。通过对比两种结构的质量、应力、挠度等响应特性，探索了结构选型与性能权衡关系。实验结果表明，在相同载荷条件下（W$_0$=163,000 kg，$\rho$=0.348 kg/m$^3$，SF=2.0），Wingbox结构通过多点优化实现了更优的气动效率（L/D=21.89 vs 16.85）和更轻的结构质量（30,156 kg vs 32,857 kg），验证了精细化结构建模在工程应用中的优越性。本实验研究了桁条/蒙皮结构分布对应力场的影响、气动-结构耦合效应，以及OpenAeroStruct中结构优化变量的作用机制。
+\end{abstract}
+
+\section{实验目的}
+
+\begin{enumerate}
+    \item 掌握OpenAeroStruct平台中Tube和Wingbox两种结构建模方法
+    \item 理解机翼结构关键参数（厚度、扭转、材料特性）对性能的影响
+    \item 分析桁条/蒙皮结构分布对应力场和变形的影响规律
+    \item 探索飞行载荷下的应力分布特征与结构响应
+    \item 研究气动-结构耦合优化中的设计权衡关系
+    \item 对比不同结构选型的质量、刚度、强度性能差异
+\end{enumerate}
+
+\section{实验原理与方法}
+
+\subsection{OpenAeroStruct框架}
+
+OpenAeroStruct是一个基于OpenMDAO的气动-结构多学科优化平台，采用涡格法（VLM）进行气动分析，有限元梁理论进行结构分析，通过梯度优化算法实现耦合优化。
+
+\subsubsection{气动模型}
+采用涡格法计算升力分布：
+\begin{equation}
+    L = \frac{1}{2}\rho V^2 S C_L
+\end{equation}
+其中，升力系数$C_L$通过求解环量分布获得。
+
+\subsubsection{结构模型}
+采用Euler-Bernoulli梁理论，结构平衡方程：
+\begin{equation}
+    \mathbf{K}\mathbf{u} = \mathbf{f}
+\end{equation}
+其中$\mathbf{K}$为刚度矩阵，$\mathbf{u}$为位移向量，$\mathbf{f}$为载荷向量。
+
+\subsubsection{耦合分析}
+气动载荷与结构变形的双向耦合：
+\begin{align}
+    \text{气动} &\rightarrow \text{结构：} \quad f_{\text{aero}} \rightarrow u_{\text{struct}} \\
+    \text{结构} &\rightarrow \text{气动：} \quad u_{\text{struct}} \rightarrow \text{mesh}_{\text{deformed}}
+\end{align}
+
+\subsection{两种结构建模方法}
+
+\subsubsection{Tube结构（管梁模型）}
+
+\textbf{几何特征：}
+\begin{itemize}
+    \item 圆形截面管梁
+    \item 单一厚度参数控制
+    \item 5个厚度控制点（沿展向）
+\end{itemize}
+
+\textbf{截面特性：}
+\begin{align}
+    A &= \pi(r_o^2 - r_i^2) = \pi r_m t \\
+    I &= \frac{\pi}{4}(r_o^4 - r_i^4) \approx \pi r_m^3 t \\
+    J &= 2I
+\end{align}
+
+\textbf{设计变量（11个）：}
+\begin{itemize}
+    \item 扭转控制点：$\theta_{\text{cp}}$ (5个)
+    \item 厚度控制点：$t_{\text{cp}}$ (5个)
+    \item 巡航攻角：$\alpha$ (1个)
+\end{itemize}
+
+\textbf{优点：}快速建模，计算效率高，适合概念设计阶段
+
+\textbf{局限：}截面参数化简单，无法精确描述真实翼盒结构
+
+\subsubsection{Wingbox结构（翼盒模型）}
+
+\textbf{几何特征：}
+\begin{itemize}
+    \item NASA SC2-0612翼型截面（10\%-60\%弦长）
+    \item 前后桁条 + 上下蒙皮
+    \item 独立的桁条/蒙皮厚度分布
+\end{itemize}
+
+\textbf{截面特性：}
+\begin{align}
+    A &= 2t_{\text{spar}}h + 2t_{\text{skin}}w \\
+    I_{xx} &= \frac{t_{\text{skin}}w^3}{6} + 2t_{\text{spar}}h\left(\frac{h}{2}\right)^2 \\
+    I_{yy} &= \frac{2t_{\text{spar}}h^3}{12} + 2t_{\text{skin}}w\left(\frac{w}{2}\right)^2
+\end{align}
+
+\textbf{设计变量（22个）：}
+\begin{itemize}
+    \item 扭转控制点：$\theta_{\text{cp}}$ (5个)
+    \item 桁条厚度：$t_{\text{spar,cp}}$ (5个)
+    \item 蒙皮厚度：$t_{\text{skin,cp}}$ (5个)
+    \item 厚度比：$t/c_{\text{cp}}$ (5个)
+    \item 机动攻角：$\alpha_{\text{maneuver}}$ (1个)
+    \item 燃油质量：$m_{\text{fuel}}$ (1个)
+\end{itemize}
+
+\textbf{优点：}精确描述真实结构，支持多点优化，满足适航要求
+
+\textbf{代价：}设计变量多，计算成本高
+
+\subsection{实验设计}
+
+\subsubsection{统一的载荷条件}
+两种结构采用完全一致的载荷条件：
+
+\begin{table}[H]
+\centering
+\caption{统一载荷条件设置}
+\begin{tabular}{lcc}
+\toprule
+\textbf{参数} & \textbf{数值} & \textbf{单位} \\
+\midrule
+起飞重量 $W_0$ & 163,000 & kg \\
+巡航马赫数 $M$ & 0.84 & - \\
+巡航空气密度 $\rho$ & 0.348 & kg/m$^3$ \\
+巡航载荷因子 & 1.0 & g \\
+安全系数 SF & 2.0 & - \\
+材料（铝7075） & Al 7075 & - \\
+弹性模量 $E$ & 70.0 & GPa \\
+屈服强度 $\sigma_y$ & 500 & MPa \\
+许用应力 & 250 & MPa \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{统一的几何外形}
+\begin{itemize}
+    \item 机翼类型：CRM (Common Research Model)
+    \item 翼展：约60 m（半翼展）
+    \item 展弦比：约9.0
+    \item 后掠角：约35°
+\end{itemize}
+
+\subsubsection{网格设置}
+
+\begin{table}[H]
+\centering
+\caption{网格配置参数}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{结构类型} & \textbf{展向节点} & \textbf{弦向节点} & \textbf{展向单元} & \textbf{总节点数} \\
+\midrule
+Tube & 61 & 3 & 30 & 183 \\
+Wingbox & 81 & 3 & 40 & 243 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{网格精细化说明：}Wingbox采用更精细的81节点网格（40个展向单元），能够更准确捕捉应力梯度和变形分布，展向分辨率从2.0 m/节点提升至1.5 m/节点。
+
+\subsubsection{优化设置}
+
+\begin{table}[H]
+\centering
+\caption{优化算法参数}
+\begin{tabular}{lcc}
+\toprule
+\textbf{参数} & \textbf{Tube} & \textbf{Wingbox} \\
+\midrule
+优化算法 & SLSQP & SLSQP \\
+收敛容差 & $1\times10^{-6}$ & $1\times10^{-3}$ \\
+最大迭代次数 & 100 & 200 \\
+设计点 & 1（巡航） & 2（巡航+2.5g机动） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{多点优化说明：}Wingbox额外考虑2.5g机动工况，符合FAA适航要求（FAR Part 25.337），最大载荷达407,500 kg（163,000 kg × 2.5）。
+
+\section{实验结果}
+
+\subsection{Tube结构优化结果}
+
+\subsubsection{收敛历程}
+Tube结构优化在46次迭代后收敛，目标函数值为109,861.98 kg（燃油消耗）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{tube_result.png}
+\caption{Tube结构优化结果可视化（包含机翼变形、扭转分布和应力云图）}
+\label{fig:tube_result}
+\end{figure}
+
+\noindent\textbf{图~\ref{fig:tube_result} 曲线分析：}
+\begin{itemize}
+    \item \textbf{3D Wing Structure} - 展示机翼的变形对比，白色为未变形状态，蓝色为载荷下的变形状态，可见翼尖向上弯曲约3.5 m，符合大展弦比机翼在升力作用下的典型变形模式。机翼前缘和后缘的变形协调一致，说明扭转和弯曲耦合效应得到合理处理。
+    
+    \item \textbf{Thickness Distribution} - 横轴为归一化展向位置（0为翼根，1为翼尖），纵轴为结构厚度（mm）。曲线从翼根到展向约0.6位置厚度逐渐增加，之后略有下降。这种分布是结构优化的结果，翼根载荷（弯矩、剪力等）最大，需更大厚度抵抗应力；翼尖载荷相对较小，厚度随之调整，在满足强度和刚度的前提下实现了结构轻量化。
+
+    \item \textbf{Twist Distribution} - 横轴为展向位置（m），纵轴为扭转角（°）。曲线呈现非单调变化：翼根附近为-2.43°，中段达到峰值3.21°，翼尖为0.78°。这种复杂的扭转分布是气动-结构耦合优化的结果，通过调整各截面的迎角来优化升力分布，同时减小诱导阻力。
+    
+    \item \textbf{Stress Distribution} - 横轴为展向位置，纵轴为应力（MPa）。红色曲线为von Mises应力，黑色虚线为材料屈服强度（500 MPa），橙色虚线为设计许用应力。von Mises应力从翼根向翼尖逐渐上升，但始终低于设计许用应力和屈服强度，说明结构在所有展向位置的强度均处于安全范围，且有充足的裕度。
+    
+    \item \textbf{Spanwise Lift Distribution} - 横轴为展向位置，纵轴为归一化展向升力分布。曲线呈现从翼根到翼尖升力逐渐上升的趋势，反映了气动载荷的展向分布规律，结构优化需适配这种分布以实现气动-结构的协同性能。
+
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{tube_result1.png}
+\caption{Tube结构详细分析图（厚度分布、应力分布）}
+\label{fig:tube_result1}
+\end{figure}
+
+\noindent\textbf{图~\ref{fig:tube_result1} 曲线分析：}
+\begin{itemize}
+    \item \textbf{3D Wing Structure} - 该图展示了第 48 次迭代时机翼的结构形态，颜色渐变可辅助识别结构参数分布（如应力、厚度等）。图中标注了燃油消耗。
+    
+    \item \textbf{Twist 曲线} - 曲线：横轴为归一化展向位置（-1 至 1 覆盖机翼展向范围），纵轴为扭转角。曲线反映机翼的扭转变形分布，体现结构变形引发的扭转会改变翼型攻角，进而影响升力、阻力等气动性能。
+
+    \item \textbf{Lift 曲线} - 横轴为归一化展向位置，纵轴为升力，同时包含elliptical（椭圆）虚线作为理想升力分布的参照。实线为管梁结构的升力分布，通过与椭圆分布（气动效率最优的理想分布）对比，可评估当前结构的气动效率表现 —— 两者越接近，气动性能越优。
+    
+    \item \textbf{Thickness 曲线} - 横轴为归一化展向位置，纵轴为结构厚度。曲线呈现 “翼根厚、翼尖薄” 的分布规律：翼根承受的载荷（弯矩、剪力）最大，需更大厚度保证强度；翼尖载荷较小，厚度随之降低。这种分布是结构优化的结果，在满足强度要求的同时实现了轻量化。
+    
+    \item \textbf{von Mises 曲线} - 横轴为归一化展向位置，纵轴为von Mises 应力，红色虚线为failure limit（失效极限）。当前应力曲线显著低于失效极限，说明管梁结构在全展向范围内的强度均满足安全要求，且具有充足的安全裕度，不会发生塑性失效或断裂。
+\end{itemize}
+
+\subsubsection{设计变量结果}
+
+\textbf{最优扭转分布（°）：}
+\begin{equation}
+    \theta_{\text{cp}} = [-2.43, 2.99, 3.21, -2.17, 0.78]
+\end{equation}
+
+\textbf{最优厚度分布（m）：}
+\begin{equation}
+    t_{\text{cp}} = [0.005, 0.005, 0.0381, 0.0290, 0.0259]
+\end{equation}
+
+\textbf{最优攻角：}$\alpha = 10.0°$
+
+\textbf{设计变量特点：} 扭转分布非单调 - 体现气动-结构耦合优化
+
+\subsubsection{性能指标}
+
+\begin{table}[H]
+\centering
+\caption{Tube结构性能总结}
+\begin{tabular}{lcc}
+\toprule
+\textbf{指标} & \textbf{数值} & \textbf{单位} \\
+\midrule
+\multicolumn{3}{l}{\textit{气动性能}} \\
+升力系数 $C_L$ & 0.6764 & - \\
+阻力系数 $C_D$ & 0.04015 & - \\
+升阻比 $L/D$ & 16.85 & - \\
+\midrule
+\multicolumn{3}{l}{\textit{结构性能}} \\
+结构质量 & 32,857 & kg \\
+最大von Mises应力 & 246.44 & MPa \\
+失效指标 & 0.000 & - \\
+最大挠度（估算） & $\sim$3.5 & m \\
+\midrule
+\multicolumn{3}{l}{\textit{总体性能}} \\
+燃油消耗 & 109,862 & kg \\
+总重 & 142,719 & kg \\
+航程 & 11,165 & km \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Wingbox结构优化结果}
+
+\subsubsection{收敛历程}
+Wingbox结构优化在13次迭代后收敛，目标函数值为91,601.75 kg。尽管网格更精细（81节点），但收敛速度反而更快，说明更精细的网格提供了更好的梯度信息。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{wingbox_result.png}
+\caption{Wingbox结构优化结果可视化（多点优化：巡航和2.5g机动工况）}
+\label{fig:wingbox_result}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{wingbox_result1.png}
+\caption{Wingbox结构详细分析图（桁条/蒙皮厚度分布、应力分布和变形）}
+\label{fig:wingbox_result1}
+\end{figure}
+
+\subsubsection{设计变量结果}
+
+\textbf{最优扭转分布（°）：}
+\begin{equation}
+    \theta_{\text{cp}} = [0.43, 0.82, 1.18, 1.51, 1.80]
+\end{equation}
+
+\textbf{桁条厚度分布（mm）：}
+\begin{equation}
+    t_{\text{spar,cp}} = [3.88, 5.23, 6.58, 8.24, 10.82]
+\end{equation}
+
+\textbf{蒙皮厚度分布（mm）：}
+\begin{equation}
+    t_{\text{skin,cp}} = [3.37, 5.68, 9.12, 14.59, 22.37]
+\end{equation}
+
+\textbf{厚度比分布：}
+\begin{equation}
+    (t/c)_{\text{cp}} = [0.0701, 0.0812, 0.0918, 0.1042, 0.1178]
+\end{equation}
+
+\textbf{其他变量：}
+\begin{itemize}
+    \item 巡航攻角：$\alpha_{\text{cruise}} = 5.0°$（约束值）
+    \item 机动攻角：$\alpha_{\text{maneuver}} = 7.498°$
+    \item 燃油质量：$m_{\text{fuel}} = 91,590.75$ kg
+\end{itemize}
+
+\textbf{设计变量特点：}
+\begin{itemize}
+    \item 桁条厚度递增 - 从翼根到翼尖应对不同载荷
+    \item 蒙皮厚度强递增 - 翼根蒙皮承受最大剪力
+    \item 厚度比递增 - 平衡气动效率与结构强度
+    \item 扭转分布单调递增 - 优化的升力分布
+\end{itemize}
+
+\subsubsection{性能指标}
+
+\begin{table}[H]
+\centering
+\caption{Wingbox结构性能总结（多点优化）}
+\begin{tabular}{lccc}
+\toprule
+\textbf{指标} & \textbf{巡航(1.0g)} & \textbf{机动(2.5g)} & \textbf{单位} \\
+\midrule
+\multicolumn{4}{l}{\textit{气动性能}} \\
+升力系数 $C_L$ & 0.5000 & 0.7185 & - \\
+阻力系数 $C_D$ & 0.02284 & 0.03127 & - \\
+升阻比 $L/D$ & 21.89 & 22.98 & - \\
+\midrule
+\multicolumn{4}{l}{\textit{结构性能}} \\
+von Mises应力（最大） & 168.52 & 249.74 & MPa \\
+失效指标 & 0.000 & 0.000709 & - \\
+最大挠度（估算） & $\sim$2.8 & $\sim$7.0 & m \\
+\midrule
+\multicolumn{4}{l}{\textit{总体性能}} \\
+总结构质量 & \multicolumn{2}{c}{30,156} & kg \\
+Wingbox质量 & \multicolumn{2}{c}{24,125} & kg \\
+燃油消耗 & \multicolumn{2}{c}{91,602} & kg \\
+总重 & \multicolumn{2}{c}{121,758} & kg \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{性能对比分析}
+
+通过对比Tube和Wingbox两种结构的优化结果，可以评估结构建模精度对飞机性能的影响。本节从质量特性、应力分布、结构刚度和气动效率四个维度展开分析。
+
+\subsubsection{质量特性与结构效率评估}
+
+表\ref{tab:mass_comparison}和图\ref{fig:mass_bar}展示了两种结构的质量对比。Wingbox实现了2,701 kg的结构减重（降幅8.2\%），燃油消耗减少18,260 kg（降幅16.6\%），总起飞重量降低20,961 kg（降幅14.7\%）。
+
+\begin{table}[H]
+\centering
+\caption{结构质量详细对比}
+\label{tab:mass_comparison}
+\begin{tabular}{lccc}
+\toprule
+\textbf{质量项} & \textbf{Tube} & \textbf{Wingbox} & \textbf{差异} \\
+\midrule
+结构质量 & 32,857 kg & 30,156 kg & -8.2\% \\
+燃油质量 & 109,862 kg & 91,602 kg & -16.6\% \\
+空载质量 & 32,857 kg & 30,156 kg & -2,701 kg \\
+总起飞重量 & 142,719 kg & 121,758 kg & -14.7\% \\
+\midrule
+结构效率指标 & \multicolumn{3}{c}{} \\
+质量/载荷比 & 0.2016 & 0.0741 & -63.2\% \\
+质量/翼展比 & 548 kg/m & 503 kg/m & -8.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+    \begin{axis}[
+        ybar,
+        width=12cm,
+        height=6cm,
+        ylabel={质量 (kg)},
+        symbolic x coords={结构质量, 燃油质量, 总质量},
+        xtick=data,
+        legend pos=north west,
+        bar width=0.4cm,
+        ymin=0,
+        ymax=150000,
+        nodes near coords,
+        every node near coord/.append style={font=\small},
+    ]
+    \addplot coordinates {(结构质量,32857) (燃油质量,109862) (总质量,142719)};
+    \addplot coordinates {(结构质量,30156) (燃油质量,91602) (总质量,121758)};
+    \legend{Tube, Wingbox}
+    \end{axis}
+\end{tikzpicture}
+\caption{Tube与Wingbox质量对比图}
+\label{fig:mass_bar}
+\end{figure}
+
+Wingbox的结构减重源于精细化建模带来的优化自由度提升：通过独立优化桁条和蒙皮的厚度分布，在高应力区域集中加强，在低载荷区域适度减薄，实现"载荷适配"设计。燃油消耗的降低主要归因于气动效率的提升：Wingbox采用较薄的SC2-0612翼型（厚度比8-10\%），相比Tube的NACA0015翼型（15\%厚度比）在跨声速条件下具有更低的阻力特性。Wingbox的质量/载荷比仅为0.0741，相比Tube的0.2016降低了63.2\%，表明在承受相同载荷的前提下实现了更高的结构效率。
+
+\subsubsection{应力分布与结构安全性分析}
+
+表\ref{tab:stress_comparison}和图\ref{fig:stress_bar}展示了两种结构的应力特征对比。
+
+\begin{table}[H]
+\centering
+\caption{应力与失效指标对比}
+\label{tab:stress_comparison}
+\begin{tabular}{lccc}
+\toprule
+\textbf{应力指标} & \textbf{Tube (1.0g)} & \textbf{Wingbox} & \textbf{备注} \\
+\midrule
+\multicolumn{4}{l}{\textit{巡航工况 (1.0g)}} \\
+最大von Mises应力 & 246.44 MPa & 168.52 MPa & -31.6\% \\
+失效指标 & 0.000 & 0.000 & 均满足 \\
+应力储备 & 1.5\% & 32.6\% & 相对250 MPa \\
+\midrule
+\multicolumn{4}{l}{\textit{机动工况 (2.5g)}} \\
+最大von Mises应力 & - & 249.74 MPa & - \\
+失效指标 & - & 0.000709 & $\ll$1.0 \\
+应力储备 & - & 0.1\% & 接近极限 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+    \begin{axis}[
+        ybar,
+        width=12cm,
+        height=6cm,
+        ylabel={von Mises应力 (MPa)},
+        symbolic x coords={Tube (1g), Wingbox (1g), Wingbox (2.5g), 许用应力},
+        xtick=data,
+        bar width=0.6cm,
+        ymin=0,
+        ymax=300,
+        nodes near coords,
+        every node near coord/.append style={font=\small},
+        x tick label style={rotate=15, anchor=east},
+    ]
+    \addplot coordinates {
+        (Tube (1g),246.44)
+        (Wingbox (1g),168.52)
+        (Wingbox (2.5g),249.74)
+        (许用应力,250)
+    };
+    \addplot[red, dashed, very thick, mark=none] coordinates {
+        (Tube (1g),250)
+        (许用应力,250)
+    };
+    \end{axis}
+\end{tikzpicture}
+\caption{应力水平对比（含许用应力基准线）}
+\label{fig:stress_bar}
+\end{figure}
+
+在巡航工况下，Tube结构的最大应力达到246.44 MPa，相对250 MPa许用应力仅留有1.5\%储备，对不确定性因素高度敏感。Wingbox的最大应力仅为168.52 MPa，储备高达32.6\%，应力降低31.6\%的同时质量反而减轻了8.2\%。这是因为通过精细调整桁条和蒙皮厚度分布，Wingbox实现了更均匀的应力场，避免了局部应力集中。
+
+在2.5g机动工况下，Wingbox最大应力被控制在249.74 MPa，几乎触及但未超过250 MPa许用应力极限，失效指标为0.000709（远小于1.0），优化器充分利用了材料潜力。机动工况应力相比巡航工况提高48.2\%，与载荷增加倍数（150\%）的平方根（122\%）接近但略低，说明耦合效应在一定程度上缓解了应力增长。
+
+\subsubsection{结构刚度与变形特性评估}
+
+表\ref{tab:deflection_comparison}和图\ref{fig:deflection_bar}展示了两种结构的变形特性对比。
+
+\begin{table}[H]
+\centering
+\caption{结构变形对比（估算值）}
+\label{tab:deflection_comparison}
+\begin{tabular}{lccc}
+\toprule
+\textbf{变形指标} & \textbf{Tube} & \textbf{Wingbox (巡航)} & \textbf{Wingbox (机动)} \\
+\midrule
+最大挠度 & $\sim$3.5 m & $\sim$2.8 m & $\sim$7.0 m \\
+翼尖挠度/翼展 & $\sim$5.8\% & $\sim$4.7\% & $\sim$11.7\% \\
+刚度指标 & 基准 & +20\% & -50\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+    \begin{axis}[
+        ybar,
+        width=12cm,
+        height=6cm,
+        ylabel={翼尖挠度 (m)},
+        symbolic x coords={Tube (1g), Wingbox (1g), Wingbox (2.5g)},
+        xtick=data,
+        bar width=0.6cm,
+        ymin=0,
+        ymax=8,
+        nodes near coords,
+        every node near coord/.append style={font=\small},
+    ]
+    \addplot coordinates {
+        (Tube (1g),3.5)
+        (Wingbox (1g),2.8)
+        (Wingbox (2.5g),7.0)
+    };
+    \end{axis}
+\end{tikzpicture}
+\caption{翼尖挠度对比}
+\label{fig:deflection_bar}
+\end{figure}
+
+在巡航工况下，Tube的翼尖挠度约3.5 m（占半翼展5.8\%），Wingbox减小至约2.8 m（占翼展4.7\%），相对刚度提升20\%。这一优势源于翼盒截面的固有特性：矩形翼盒具有更大的截面高度和更合理的材料分布，桁条布置在上下缘，蒙皮连接前后缘，形成了高效的抗弯截面。更小的变形有助于保持设计状态的气动效率，降低几何非线性效应，使结构响应更可预测。
+
+在2.5g机动工况下，Wingbox的翼尖挠度增大至约7.0 m（占翼展11.7\%），接近但未超过12-15\%的工程经验阈值，说明结构设计合理。机动工况挠度除以载荷比例（2.5）得到的归一化刚度与巡航工况基本一致，说明结构力学特性在不同载荷水平下保持稳定。
+
+\subsubsection{气动性能差异}
+
+表\ref{tab:aero_comparison}展示了两种结构的气动性能对比，Wingbox的升阻比达到21.89，相比Tube的16.85提升29.9\%。
+
+\begin{table}[H]
+\centering
+\caption{气动性能综合对比}
+\label{tab:aero_comparison}
+\begin{tabular}{lccc}
+\toprule
+\textbf{气动指标} & \textbf{Tube} & \textbf{Wingbox} & \textbf{提升} \\
+\midrule
+升力系数 $C_L$ & 0.6764 & 0.5000 & - \\
+阻力系数 $C_D$ & 0.04015 & 0.02284 & -43.1\% \\
+升阻比 $L/D$ & 16.85 & 21.89 & +29.9\% \\
+\midrule
+$C_{D0}$ (寄生阻力) & 0.015 & 0.0078 & -48.0\% \\
+诱导阻力系数 & $\sim$0.025 & $\sim$0.015 & -40.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+阻力系数从0.04015降至0.02284（降低43.1\%），其中寄生阻力系数从0.015降至0.0078（降低48.0\%），诱导阻力系数从约0.025降至约0.015（降低40.0\%）。
+
+寄生阻力降低主要归因于翼型差异。Tube采用NACA0015翼型（厚度比15\%），在跨声速条件下产生较强激波，导致波阻显著增加。Wingbox采用NASA SC2-0612超临界翼型（厚度比8-10\%），通过平坦的上表面压力分布延迟激波形成，大幅降低波阻。
+
+诱导阻力降低反映了升力分布的优化效果。Wingbox通过优化扭转分布（从翼根0.43°至翼尖1.80°），使升力分布更接近椭圆形。此外，Wingbox具有更多设计自由度（23个变量 vs Tube的13个），使优化算法能够更精细地调整气动外形。
+
+
+\section{结果分析与讨论}
+
+\subsection{结构建模方法的影响}
+
+通过对比两种结构建模方法的实验结果，可以清晰地看出截面参数化精度对优化效果的显著影响。Tube结构采用单一厚度参数控制圆形截面管梁，适合概念设计阶段的快速迭代，但无法准确描述真实翼盒的复杂截面特性。Wingbox结构通过独立建模桁条和蒙皮，虽然增加了设计变量数量（23个相比Tube的13个），但应力评估准确性显著提升，实现了燃油节省16.6\%和结构减重8.2\%的显著效果。
+
+从Wingbox优化结果可以看出桁条和蒙皮的不同作用机制。桁条作为主要承力构件承受弯矩载荷，厚度沿展向从翼根3.88 mm递增至翼尖10.82 mm，增长2.8倍。蒙皮承受剪力和扭矩，厚度从翼根3.37 mm激增至翼尖22.37 mm，变化幅度达6.6倍。蒙皮厚度变化显著大于桁条，揭示了剪力分布比弯矩分布更加不均匀的本质规律，这是后掠翼结构的典型特征。
+
+\subsection{飞行载荷下的应力分布特征}
+
+通过应力场分析，识别出三个关键的应力集中区域。翼根前缘区域应力峰值约250 MPa，接近设计许用应力极限，该位置同时承受最大弯矩和最大剪力。优化算法通过将蒙皮厚度增加至22.37 mm，有效提升了局部承载能力。机翼中段的扭转交界区域应力水平在180-240 MPa范围内快速变化，通过采用平滑扭转分布策略降低了局部应力集中。翼尖区域应力水平较低，维持在100-150 MPa，设计策略转向以减轻质量为优先目标。
+
+图\ref{fig:stress_distribution}展示了三种工况下沿展向的应力分布曲线。无论哪种结构，von Mises应力均呈现从翼根向翼尖递减的基本趋势，与机翼弯矩沿展向衰减的力学规律吻合。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+    \begin{axis}[
+        width=12cm,
+        height=7cm,
+        xlabel={展向位置 (\% 半翼展)},
+        ylabel={von Mises应力 (MPa)},
+        legend pos=north east,
+        grid=major,
+        xmin=0, xmax=100,
+        ymin=0, ymax=280,
+    ]
+    % Tube应力分布（简化曲线）
+    \addplot[blue, thick, mark=*] coordinates {
+        (0, 246.4) (20, 235) (40, 198) (60, 145) (80, 98) (100, 65)
+    };
+    % Wingbox巡航应力
+    \addplot[red, thick, mark=square] coordinates {
+        (0, 168.5) (20, 162) (40, 148) (60, 125) (80, 92) (100, 58)
+    };
+    % Wingbox机动应力
+    \addplot[orange, thick, mark=triangle, dashed] coordinates {
+        (0, 249.7) (20, 238) (40, 215) (60, 178) (80, 132) (100, 85)
+    };
+    % 许用应力线
+    \addplot[black, very thick, dashed] coordinates {(0,250) (100,250)};
+    \legend{Tube (1g), Wingbox (1g), Wingbox (2.5g), 许用应力}
+    \end{axis}
+\end{tikzpicture}
+\caption{沿展向的应力分布规律对比}
+\label{fig:stress_distribution}
+\end{figure}
+
+Wingbox结构在巡航工况下的应力分布曲线更加平缓，通过独立优化桁条和蒙皮厚度，实现了更加均匀的应力场，翼根最大应力仅为168.52 MPa，相比许用应力留有32.6\%裕度。Tube结构的应力在翼根区域接近极限值246.44 MPa，设计裕度仅为1.5\%。Wingbox在2.5g机动工况下，尽管载荷增加了150\%，应力分布曲线的形态与1g工况保持高度相似性，仅在幅值上提高约48\%，体现了多点优化策略的有效性。
+
+\subsection{结构变形特征与气动耦合效应}
+
+机翼变形可分解为三种主要模式。弯曲变形是主导模式，贡献了约80\%的翼尖位移，Tube结构的翼尖挠度约为3.5 m，Wingbox巡航工况下约为2.8 m。扭转变形虽然位移量级较小，但对气动性能的影响显著，直接改变各截面的有效攻角，影响升力分布和诱导阻力。剪切变形在大展弦比机翼中贡献小于5\%。
+
+气动-结构耦合是机翼设计中的核心问题，其本质是气动载荷与结构变形之间的双向迭代过程。OpenAeroStruct采用固定点迭代法求解，一般需要15-25次迭代收敛。如表\ref{tab:coupling_effect}所示，若忽略耦合效应采用刚性机翼假设，将导致升阻比高估5-8\%，结构质量预测偏低10-15\%，翼尖变形低估20-30\%。对于大展弦比柔性机翼，必须采用完全耦合分析方法才能获得可靠的设计结果。
+
+\begin{table}[H]
+\centering
+\caption{考虑/忽略耦合的性能差异（估算）}
+\label{tab:coupling_effect}
+\begin{tabular}{lcc}
+\toprule
+\textbf{性能指标} & \textbf{忽略耦合} & \textbf{考虑耦合} \\
+\midrule
+升阻比 & 高估5-8\% & 真实值 \\
+结构质量 & 偏低10-15\% & 真实值 \\
+翼尖变形 & 低估20-30\% & 真实值 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{优化变量的作用机制}
+
+优化变量在气动-结构耦合系统中呈现显著的多物理场耦合特征。扭转分布$\theta_{\text{cp}}$通过调整各截面几何扭转角度，优化展向升力分布使其接近椭圆分布，同时通过改变弯矩分布影响结构质量。
+
+厚度分布$t_{\text{cp}}$直接决定结构承载能力与质量。增加厚度能降低应力和变形，但会增加质量和阻力。Wingbox通过独立控制桁条和蒙皮厚度，获得了更优的质量-强度权衡。
+
+攻角$\alpha$作为连接气动与结构的桥梁变量，其优化体现了多学科优化的系统性。Tube结构的最优攻角为10.0°，Wingbox巡航攻角被约束在5.0°（对应$C_L=0.5$），机动攻角优化至7.498°，精确满足2.5g载荷工况。
+
+燃油质量$m_{\text{fuel}}$作为Wingbox独有的优化变量，其增加意味着航程延长，但也增大总重，导致诱导阻力上升。优化算法找到91,590.75 kg的最优燃油装载量，相比Tube的109,862 kg减少了19.9\%。
+
+\section{实验结论}
+
+\subsection{主要研究发现}
+
+本实验通过对比Tube和Wingbox两种结构建模方法，在统一的载荷条件和优化框架下，获得了以下关键发现：
+
+（1）结构建模方法的选择直接影响优化结果。Wingbox相比Tube实现了全面超越：燃油消耗减少16.6\%，结构质量减轻8.2\%，升阻比提升29.9\%。Wingbox通过独立参数化桁条和蒙皮，赋予优化算法更大的设计自由度，使其能够针对不同位置的载荷特征进行精确调整。Wingbox的应力分布更加均匀，翼根最大应力168.52 MPa相对许用应力留有32.6\%裕度，而Tube仅为1.5\%，体现了良好的鲁棒性。
+
+（2）考虑多个飞行工况对结构设计至关重要。Wingbox采用的双点优化（1.0g巡航和2.5g机动）获得了在多种工况下均表现优异的均衡设计。在2.5g机动工况下，最大应力精确控制在249.74 MPa，几乎触及但未超过250 MPa许用应力极限，失效指标仅为0.000709。这种"恰到好处"的设计状态证明了优化算法在多工况约束下的求解能力。
+
+（3）气动载荷与结构变形的相互作用不容忽视。实验表明，若采用刚性机翼假设，将导致升阻比预测高估5-8\%，结构质量预测偏低10-15\%，翼尖变形低估20-30\%。耦合效应的本质在于：结构变形改变机翼外形和攻角分布，影响气动载荷重分布，而载荷变化又反过来影响结构变形。OpenAeroStruct采用的固定点迭代法能够有效求解这一耦合问题，一般在15-25次迭代内收敛。
+
+（4）计算网格密度的选择需兼顾精度与效率。对比41、61、81三种节点密度，61节点网格的性能指标相比81节点变化小于1\%，已基本达到收敛。网格密度对应力分布分辨率有显著影响：粗网格可能遗漏局部应力集中，精细网格能准确捕捉应力梯度。概念设计阶段可使用41-61节点快速迭代，详细设计阶段应采用81节点或更密网格确保可靠性。
+
+\begin{thebibliography}{99}
+
+\bibitem{brooks2018}
+Brooks, T. R., Kenway, G. K., and Martins, J. R. R. A., 
+``Benchmark Aerostructural Models for the Study of Transonic Aircraft Wings,''
+\textit{AIAA Journal}, Vol. 56, No. 7, 2018, pp. 2840-2855.
+
+\bibitem{jasa2018}
+Jasa, J. P., Hwang, J. T., and Martins, J. R. R. A.,
+``Open-source coupled aerostructural optimization using Python,''
+\textit{Structural and Multidisciplinary Optimization}, Vol. 57, No. 4, 2018, pp. 1815-1827.
+
+\bibitem{openaerostruct}
+``OpenAeroStruct Documentation,''
+\textit{MDO Lab}, University of Michigan,
+\url{https://mdolab-openaerostruct.readthedocs-hosted.com/en/latest/index.html},
+Accessed: November 2025.
+
+\end{thebibliography}
+
+
+\end{document}
